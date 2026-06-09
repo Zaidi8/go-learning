@@ -128,16 +128,24 @@ func main() {
 			select {
 			case <-ticker.C: // fires every 2s
 				all := store.All()
+				ch := make(chan Result)
 				for _, res := range all {
-					status, err := c.Check(ctx, res.URL)
-					result := Result{
-						URL:    res.URL,
-						Status: status,
-					}
-					if err != nil {
-						result.Err = err.Error()
-					}
-					store.Set(res.URL, result)
+					go func(url string) {
+
+						status, err := c.Check(ctx, res.URL)
+						result := Result{
+							URL:    res.URL,
+							Status: status,
+						}
+						if err != nil {
+							result.Err = err.Error()
+						}
+						ch <- result
+					}(res.URL)
+				}
+				for range all {
+					result := <-ch
+					store.Set(result.URL, result)
 				}
 			case <-ctx.Done(): // someone cancelled us
 				fmt.Println("shutting down")
